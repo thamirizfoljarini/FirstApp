@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arca Digital: Retro Tech & Notícias</title>
+    <!-- Carregamento do Tailwind CSS para estilo e responsividade -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ícones Lucide -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+    <!-- FIREBASE IMPORT: Auth e Firestore (mantidos para a aba Notícias) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Variáveis globais (disponíveis no escopo global para o <script> abaixo)
+        window.firebase = {
+            initializeApp, getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken,
+            getFirestore, doc, onSnapshot, collection, setLogLevel
+        };
+    </script>
+    
+    <!-- Configuração do tema e cores outonais/retrô -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Crete+Round:ital@0;0;0;0;1&family=Inter:wght@400;600;700&family=Fira+Code:wght@400;600&display=swap');
+        :root {
+            /* Paleta Outono Retro */
+            --color-cream: #FAF7F0; /* Fundo principal */
+            --color-burnt-red: #A0522D; /* Destaque principal (Sienna) */
+            --color-dark-teal: #2F4F4F; /* Header e texto forte (Dark Slate Gray) */
+            --color-mustard: #FFD700; /* Botões e acentos (Gold) */
+            --color-brown-light: #B8860B; /* Borda e detalhes */
+        }
+        /* Estilos globais para a estética retrô e fontes */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-cream);
+        }
+        .header-title {
+            font-family: 'Crete Round', serif;
+            color: var(--color-mustard);
+            text-shadow: 2px 2px 0px var(--color-dark-teal);
+        }
+        .retro-card {
+            background-color: #ffffff;
+            border: 4px solid var(--color-dark-teal);
+            box-shadow: 8px 8px 0px var(--color-burnt-red);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        .retro-card:hover {
+            transform: translate(-2px, -2px);
+            box-shadow: 10px 10px 0px var(--color-burnt-red);
+        }
+        .retro-button {
+            background-color: var(--color-mustard);
+            color: var(--color-dark-teal);
+            border: 2px solid var(--color-dark-teal);
+            text-transform: uppercase;
+            font-weight: 700;
+            padding: 0.75rem 1.5rem;
+            transition: all 0.2s;
+            width: 100%; 
+        }
+        .retro-button:hover:not(:disabled) {
+            background-color: var(--color-burnt-red);
+            color: var(--color-cream);
+            transform: scale(1.02);
+        }
+        .retro-button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        /* Estilos específicos para a barra de navegação */
+        .tab-active {
+            background-color: var(--color-burnt-red);
+            color: var(--color-cream) !important;
+            box-shadow: 3px 3px 0px var(--color-dark-teal);
+            transform: translateY(-2px);
+        }
+        .tab-inactive {
+            background-color: var(--color-mustard);
+            color: var(--color-dark-teal);
+            box-shadow: 3px 3px 0px var(--color-dark-teal);
+        }
+        .scroll-effect {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.8s ease-out, transform 0.8s ease-out;
+        }
+        .scroll-effect.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .loader {
+            border: 4px solid var(--color-cream);
+            border-top: 4px solid var(--color-burnt-red);
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Estilo para melhor legibilidade dos sub-cursos */
+        .prose-custom {
+            font-size: 1.1rem; /* Aumenta um pouco a fonte base */
+            line-height: 1.8; /* Aumenta o espaçamento entre linhas */
+        }
+        .prose-custom * {
+            max-width: 100%;
+        }
+        .prose-custom ul {
+            list-style: disc;
+            padding-left: 1.5rem;
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+        }
+        .prose-custom p {
+            margin-bottom: 1.25rem;
+        }
+        /* ESTILO CRUCIAL: Destaca o texto em negrito com a cor tema */
+        .prose-custom strong {
+            color: var(--color-burnt-red); 
+            font-weight: 700; /* Garante que o negrito seja mantido */
+        }
+        /* Estilo para blocos de código */
+        .prose-custom pre {
+            background-color: #2F4F4F; /* Dark Teal de fundo */
+            color: #FFD700; /* Mustard para o texto */
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            font-family: 'Fira Code', monospace; /* Fonte monoespaçada para código */
+            font-size: 0.95rem;
+            border: 2px solid var(--color-burnt-red);
+            box-shadow: 4px 4px 0px rgba(0,0,0,0.2);
+        }
+        .prose-custom code {
+            font-family: 'Fira Code', monospace;
+        }
+
+        /* --- Estilos da Linha do Tempo (NOVA ABA) --- */
+        .timeline {
+            position: relative;
+            padding: 20px 0;
+        }
+        /* Linha vertical central para a Linha do Tempo */
+        .timeline::after {
+            content: '';
+            position: absolute;
+            width: 6px;
+            background-color: var(--color-burnt-red);
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            margin-left: -3px;
+        }
+
+        /* Responsividade para a linha do tempo em telas pequenas (Mobile) */
+        @media screen and (max-width: 768px) {
+            .timeline::after {
+                left: 30px; /* Move a linha para a esquerda para alinhar tudo */
+            }
+        }
+
+        .timeline-item {
+            padding: 10px 40px;
+            position: relative;
+            background-color: inherit;
+            width: 50%;
+        }
+
+        /* Ponto de marcação em cada item */
+        .timeline-item::after {
+            content: '';
+            position: absolute;
+            width: 25px;
+            height: 25px;
+            right: -17px;
+            background-color: white;
+            border: 4px solid var(--color-mustard);
+            top: 15px;
+            border-radius: 50%;
+            z-index: 1;
+        }
+
+        /* Lado esquerdo (Desktop) */
+        .timeline-left {
+            left: 0;
+            text-align: right;
+        }
+        /* Lado direito (Desktop) */
+        .timeline-right {
+            left: 50%;
+        }
+        /* Posição do ponto de marcação no lado direito */
+        .timeline-right::after {
+            left: -16px;
+        }
+        /* Flecha do lado esquerdo (aponta para a linha) */
+        .timeline-left::before {
+            content: " ";
+            height: 0;
+            position: absolute;
+            top: 22px;
+            width: 0;
+            z-index: 1;
+            right: 30px;
+            border: medium solid var(--color-cream);
+            border-width: 10px 0 10px 10px;
+            border-color: transparent transparent transparent var(--color-mustard);
+        }
+        /* Flecha do lado direito (aponta para a linha) */
+        .timeline-right::before {
+            content: " ";
+            height: 0;
+            position: absolute;
+            top: 22px;
+            width: 0;
+            z-index: 1;
+            left: 30px;
+            border: medium solid var(--color-cream);
+            border-width: 10px 10px 10px 0;
+            border-color: transparent var(--color-mustard) transparent transparent;
+        }
+
+        /* Responsividade em Telas Pequenas (Mobile) */
+        @media screen and (max-width: 768px) {
+            .timeline::after {
+                left: 30px; /* Linha de referência à esquerda */
+            }
+            .timeline-item {
+                width: 100%;
+                padding-left: 70px; /* Espaço para a linha e o ponto */
+                padding-right: 25px;
+                text-align: left; /* Alinha o texto à esquerda */
+            }
+            .timeline-item::after {
+                left: 20px; /* Alinha o ponto à esquerda */
+            }
+            .timeline-item::before {
+                display: none; /* Remove as flechas */
+            }
+            .timeline-right {
+                left: 0%; /* Força todos os itens para o lado esquerdo */
+            }
+        }
+        .timeline-item .retro-card {
+            background-color: var(--color-cream);
+            border-width: 2px;
+            box-shadow: 4px 4px 0px var(--color-burnt-red);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen">
+
+    <!-- Header Fixo com Navegação ATUALIZADA -->
+    <header class="sticky top-0 z-50 bg-[#2F4F4F] shadow-lg border-b-4 border-[#A0522D]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col items-center">
+            <!-- Linha 1: Título e Status de Acesso -->
+            <div class="w-full flex justify-between items-center mb-4 sm:mb-2">
+                <div id="auth-area" class="flex items-center text-xs text-white opacity-80">
+                    <i data-lucide="lock-open" class="w-4 h-4 mr-1"></i>
+                    <span id="auth-status">Acesso Público</span>
+                </div>
+                
+                <h1 class="header-title text-3xl sm:text-4xl font-bold text-center">
+                    Arca Digital
+                </h1>
+                
+                <!-- Placeholder para balanceamento (visual) -->
+                <div class="w-[70px]"></div> 
+            </div>
+
+            <!-- Linha 2: Botões de Navegação Harmonizados (Maior número de botões) -->
+            <div id="nav-buttons" class="w-full flex flex-wrap justify-center gap-2 sm:gap-4 mt-2">
+                <button onclick="showTab('home')" class="tab-button tab-active retro-button rounded-lg text-sm sm:text-base sm:w-auto">
+                    <i data-lucide="home" class="w-4 h-4 inline-block mr-1"></i> Inicial
+                </button>
+                <button onclick="showTab('news')" class="tab-button tab-inactive retro-button rounded-lg text-sm sm:text-base sm:w-auto">
+                    <i data-lucide="newspaper" class="w-4 h-4 inline-block mr-1"></i> Notícias Tech
+                </button>
+                <button onclick="showTab('curiosities')" class="tab-button tab-inactive retro-button rounded-lg text-sm sm:text-base sm:w-auto">
+                    <i data-lucide="brain" class="w-4 h-4 inline-block mr-1"></i> Curiosidades
+                </button>
+                <!-- NOVA ABA: História Tech -->
+                <button onclick="showTab('history')" class="tab-button tab-inactive retro-button rounded-lg text-sm sm:text-base sm:w-auto">
+                    <i data-lucide="clock" class="w-4 h-4 inline-block mr-1"></i> História Tech
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-4 sm:p-8">
+
+        <!-- Notificações -->
+        <div id="notification-box" class="fixed bottom-4 right-4 z-[9999] p-4 text-sm font-semibold rounded-lg shadow-xl hidden transition-all duration-300"></div>
+
+        <!-- Conteúdo das Abas -->
+
+        <!-- ABA 1: PÁGINA INICIAL -->
+        <section id="tab-home" class="tab-content pt-8 block"> 
+            <h2 class="text-4xl header-title text-[#2F4F4F] mb-6 border-b-4 border-[#A0522D] pb-2 scroll-effect">
+                Bem-Vindo à Arca Digital
+            </h2>
+
+            <div class="grid md:grid-cols-2 gap-8">
+                <!-- Seção 1: Missão e Veracidade do Conteúdo -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-2xl font-bold text-[#A0522D] mb-4 flex items-center">
+                        <i data-lucide="sparkles" class="w-6 h-6 mr-2"></i> Missão e Fundação
+                    </h3>
+                    <p class="text-gray-700 leading-relaxed mb-4">
+                        A Arca Digital nasceu com a missão de democratizar o acesso ao conhecimento em tecnologia, utilizando uma interface nostálgica e acessível. Acreditamos no poder do compartilhamento gratuito e na transparência da informação.
+                    </p>
+                    <p class="text-gray-700 leading-relaxed font-bold border-t pt-3 mt-3 border-dashed border-gray-300 flex items-center">
+                        <i data-lucide="check-circle" class="w-4 h-4 inline-block mr-2 text-green-600"></i>
+                        Veracidade do Conteúdo:
+                    </p>
+                    <p class="text-gray-700 leading-relaxed text-sm">
+                        O conteúdo de <strong>Notícias Tech</strong> é gerenciado e fundamentado em dados reais. Os mini-cursos de Curiosidades agora são <strong>conteúdo estático</strong> e foram escritos para promover o aprendizado gratuito em tópicos técnicos.
+                    </p>
+                </div>
+
+                <!-- Seção 2: Tecnologias e Adaptabilidade -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-2xl font-bold text-[#A0522D] mb-4 flex items-center">
+                        <i data-lucide="laptop-2" class="w-6 h-6 mr-2"></i> Rumo ao APP (PWA)
+                    </h3>
+                    <ul class="space-y-3 list-disc list-inside text-gray-700">
+                        <li>
+                            <strong class="text-[#2F4F4F]">Mobile-First:</strong> O design é totalmente responsivo, garantindo que a experiência seja excelente em qualquer celular ou tablet.
+                        </li>
+                        <li>
+                            <strong class="text-[#2F4F4F]">PWA Ready:</strong> Estrutura pronta para ser empacotada como um **Aplicativo Web Progressivo (PWA)**, permitindo instalação direta no celular!
+                        </li>
+                        <li>
+                            <strong class="text-[#2F4F4F]">Conteúdo Rico:</strong> Com a nova aba **História Tech** e mais tópicos em **Curiosidades**, estamos construindo a biblioteca de informações que você solicitou.
+                        </li>
+                        <li>
+                            <strong class="text-[#2F4F4F]">Firestore & Gemini:</strong> Usados para o conteúdo de notícias, mantendo a informação sempre atualizada.
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 2: NOTÍCIAS TECH (Firestore) -->
+        <section id="tab-news" class="tab-content pt-8 hidden">
+            <h2 class="text-4xl header-title text-[#2F4F4F] mb-6 border-b-4 border-[#A0522D] pb-2 scroll-effect">
+                Notícias Tech: Resumo Automático
+            </h2>
+
+            <p id="news-status-msg" class="text-lg text-gray-700 mb-6 scroll-effect">
+                O conteúdo é atualizado automaticamente por um serviço central e lido em tempo real (requer conexão com o Firebase).
+            </p>
+
+            <div class="flex justify-start mb-8 scroll-effect">
+                <button id="fetch-news-btn" class="retro-button rounded-lg text-xl flex items-center w-full sm:w-auto">
+                    <i data-lucide="refresh-cw" class="w-5 h-5 inline-block mr-2"></i> 
+                    Buscar Última Atualização
+                </button>
+            </div>
+
+            <div id="news-output" class="p-6 retro-card min-h-60">
+                <div id="loading-spinner" class="flex justify-center items-center h-48 hidden">
+                    <div class="loader"></div>
+                    <p class="ml-4 text-gray-600">Carregando as notícias mais recentes...</p>
+                </div>
+                <div id="news-content" class="block">
+                    <h4 class="text-xl font-bold text-[#2F4F4F] mb-3 border-b border-dashed border-gray-300 pb-2">
+                        Última Atualização: <span id="news-timestamp">--/--/---- --:--</span>
+                    </h4>
+                    <div id="gemini-summary" class="prose max-w-none text-gray-800">
+                        <p>Aguardando a conexão com a base de dados para carregar o resumo das notícias mais recentes de tecnologia e IA.</p>
+                    </div>
+                    <div id="news-sources" class="mt-6 pt-4 border-t border-gray-200">
+                        <p class="font-semibold text-sm text-[#2F4F4F] mb-2">Fontes Verificadas:</p>
+                        <ul id="sources-list" class="space-y-1 text-xs text-gray-600 list-disc list-inside">
+                            <li>Fontes serão listadas aqui.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- ABA 3: CURIOSIDADES - Container Principal -->
+        <section id="tab-curiosities" class="tab-content pt-8 hidden"> 
+            
+            <!-- Título da Seção - VISÍVEL APENAS NO MENU PRINCIPAL -->
+            <h2 id="curiosities-section-title" class="text-4xl header-title text-[#2F4F4F] mb-6 border-b-4 border-[#A0522D] pb-2 scroll-effect">
+                Curiosidades: Aprenda Algo Novo!
+            </h2>
+            <!-- Introdução - VISÍVEL APENAS NO MENU PRINCIPAL -->
+            <p id="curiosities-intro" class="text-lg text-gray-700 mb-8 scroll-effect">
+                Selecione um tópico abaixo para ler um mini-curso detalhado e estático sobre o assunto. O conteúdo está disponível offline, recheado de referências e exemplos de código!
+            </p>
+
+            <!-- Menu de Cards de Seleção -->
+            <div id="curiosities-main-menu" class="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                <!-- Card 1: Lógica -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-xl font-bold text-[#A0522D] mb-4 flex items-center h-14">
+                        <i data-lucide="zap" class="w-6 h-6 mr-2"></i> 1. Lógica: O Básico
+                    </h3>
+                    <p class="text-gray-700 mb-4 h-[75px]">A lógica de programação é o alicerce. Entenda algoritmos, variáveis, loops e condicionais.</p>
+                    <button onclick="displayCuriosityContent('logic')" class="retro-button text-sm rounded-lg">
+                        <i data-lucide="chevrons-right" class="w-4 h-4 inline-block mr-1"></i> Ver Conteúdo
+                    </button>
+                </div>
+                <!-- Card 2: A Tríade Web -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-xl font-bold text-[#A0522D] mb-4 flex items-center h-14">
+                        <i data-lucide="layers" class="w-6 h-6 mr-2"></i> 2. A Tríade Web
+                    </h3>
+                    <p class="text-gray-700 mb-4 h-[75px]">HTML, CSS e JavaScript. Descubra como essa combinação cria a internet.</p>
+                    <button onclick="displayCuriosityContent('web')" class="retro-button text-sm rounded-lg">
+                        <i data-lucide="chevrons-right" class="w-4 h-4 inline-block mr-1"></i> Ver Conteúdo
+                    </button>
+                </div>
+                <!-- Card 3: Fronteiras da IA -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-xl font-bold text-[#A0522D] mb-4 flex items-center h-14">
+                        <i data-lucide="brain" class="w-6 h-6 mr-2"></i> 3. Fronteiras da IA
+                    </h3>
+                    <p class="text-gray-700 mb-4 h-[75px]">Explore Machine Learning, Redes Neurais e o futuro com modelos de linguagem (LLMs).</p>
+                    <button onclick="displayCuriosityContent('ai')" class="retro-button text-sm rounded-lg">
+                        <i data-lucide="chevrons-right" class="w-4 h-4 inline-block mr-1"></i> Ver Conteúdo
+                    </button>
+                </div>
+                <!-- Card 4: Robótica -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-xl font-bold text-[#A0522D] mb-4 flex items-center h-14">
+                        <i data-lucide="cog" class="w-6 h-6 mr-2"></i> 4. Robótica: Mente e Movimento
+                    </h3>
+                    <p class="text-gray-700 mb-4 h-[75px]">Conheça os componentes essenciais, como microcontroladores e a importância dos sensores.</p>
+                    <button onclick="displayCuriosityContent('robotics')" class="retro-button text-sm rounded-lg">
+                        <i data-lucide="chevrons-right" class="w-4 h-4 inline-block mr-1"></i> Ver Conteúdo
+                    </button>
+                </div>
+                <!-- Card 5: Cloud Computing (NOVO) -->
+                <div class="p-6 retro-card scroll-effect">
+                    <h3 class="text-xl font-bold text-[#A0522D] mb-4 flex items-center h-14">
+                        <i data-lucide="cloud" class="w-6 h-6 mr-2"></i> 5. Cloud Computing
+                    </h3>
+                    <p class="text-gray-700 mb-4 h-[75px]">O que é a nuvem? IaaS, PaaS, SaaS. Entenda o modelo que rege a internet moderna.</p>
+                    <button onclick="displayCuriosityContent('cloud')" class="retro-button text-sm rounded-lg">
+                        <i data-lucide="chevrons-right" class="w-4 h-4 inline-block mr-1"></i> Ver Conteúdo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Container Dinâmico para o Conteúdo Gerado -->
+            <div id="curiosity-output-container" class="pt-8 hidden">
+                <button onclick="showCuriosityTab('main')" class="retro-button text-base rounded-lg mb-6 w-full sm:w-auto flex items-center">
+                    <i data-lucide="arrow-left" class="w-5 h-5 mr-2"></i> Voltar à Seleção de Tópicos
+                </button>
+                
+                <!-- Conteúdo do Curso Gerado -->
+                <div id="curiosity-content" class="p-8 retro-card prose-custom"> 
+                    <!-- O conteúdo estático será injetado aqui -->
+                </div>
+            </div>
+
+        </section>
+        
+        <!-- ABA 4: HISTÓRIA TECH (Linha do Tempo) -->
+        <section id="tab-history" class="tab-content pt-8 hidden"> 
+            <h2 class="text-4xl header-title text-[#2F4F4F] mb-6 border-b-4 border-[#A0522D] pb-2 scroll-effect">
+                Linha do Tempo: A Evolução da Tecnologia
+            </h2>
+            <p class="text-lg text-gray-700 mb-8 scroll-effect">
+                Explore os marcos que definiram a era digital. Toque em um item para mais detalhes e curiosidades.
+            </p>
+
+            <div class="timeline">
+                <!-- ITEM 1: Máquina de Turing -->
+                <div class="timeline-item timeline-left">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">1936: Máquina de Turing</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Alan Turing, Reino Unido</p>
+                        <p class="text-gray-700">Conceito teórico que descreve qualquer computador digital moderno, definindo os limites da computabilidade. A ideia do "programa armazenado" surge aqui.</p>
+                        <button onclick="toggleHistoryDetails(this, 'turing')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="turing-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>O que era:</strong> Um modelo matemático que provava que um único dispositivo, com capacidade de ler/escrever símbolos em uma fita infinita, poderia resolver qualquer problema que pudesse ser representado por um algoritmo.
+                            <br><br>
+                            <strong>Exemplo Simplificado:</strong> Simulação de um algoritmo de soma, mostrando a fita de memória sendo escrita e lida sequencialmente.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ITEM 2: Transistor -->
+                <div class="timeline-item timeline-right">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">1947: O Transistor</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Bardeen, Brattain & Shockley, Bell Labs, EUA</p>
+                        <p class="text-gray-700">Substitui as válvulas termiônicas gigantes, abrindo caminho para dispositivos eletrônicos menores, mais rápidos e mais eficientes em termos de energia.</p>
+                        <button onclick="toggleHistoryDetails(this, 'transistor')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="transistor-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>Importância:</strong> É o bloco de construção básico de todos os chips de computador. A Lei de Moore (dobrar o número de transistores a cada 18-24 meses) é baseada na sua miniaturização contínua.
+                            <br><br>
+                            <strong>Exemplo Gráfico:</strong> Se a ENIAC (1946) usava 17.468 válvulas, um chip moderno de CPU tem **bilhões** de transistores.
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ITEM 3: Circuito Integrado -->
+                <div class="timeline-item timeline-left">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">1958: Circuito Integrado (CI)</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Jack Kilby & Robert Noyce, EUA</p>
+                        <p class="text-gray-700">A invenção do microchip, que colocou vários transistores e componentes em um único pedaço semicondutor. Foi o fim dos circuitos montados à mão.</p>
+                        <button onclick="toggleHistoryDetails(this, 'ci')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="ci-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>Onde o CI Foi Usado:</strong> As primeiras aplicações notáveis foram nos computadores de bordo da NASA, incluindo o Módulo Lunar da missão Apollo, exigindo confiabilidade extrema em espaço pequeno.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ITEM 4: Internet (ARPANET) -->
+                <div class="timeline-item timeline-right">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">1969: O Nascimento da ARPANET</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">DARPA (EUA)</p>
+                        <p class="text-gray-700">Precursora da internet, conectando quatro universidades. O primeiro pacote de dados transmitido foi a letra 'L' (tentando digitar LOGIN, mas o sistema travou).</p>
+                        <button onclick="toggleHistoryDetails(this, 'arpanet')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="arpanet-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>Pessoas Chave:</strong> Vint Cerf e Bob Kahn, frequentemente creditados como os "Pais da Internet" pela invenção do protocolo **TCP/IP** que permitiu a comunicação de redes diferentes.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ITEM 5: World Wide Web (WWW) -->
+                <div class="timeline-item timeline-left">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">1989: A World Wide Web</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Tim Berners-Lee, CERN, Suíça</p>
+                        <p class="text-gray-700">Invenção do HTML, HTTP e URLs, tornando a internet (a rede física) acessível por meio de documentos interligados (a Web). Foi liberada para o público em 1993.</p>
+                        <button onclick="toggleHistoryDetails(this, 'www')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="www-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>O Primeiro Site:</strong> Foi criado no CERN, descrevendo o próprio projeto WWW. O código foi dado como domínio público para garantir que a Web fosse uma plataforma aberta e gratuita.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ITEM 6: Cloud Computing (Amazon AWS) -->
+                <div class="timeline-item timeline-right">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">2006: AWS e a Nuvem Pública</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Amazon, EUA</p>
+                        <p class="text-gray-700">Lançamento do Amazon Web Services (AWS) com S3 e EC2. Marca o início da era do Cloud Computing como serviço global, mudando para sempre a infraestrutura de TI.</p>
+                        <button onclick="toggleHistoryDetails(this, 'cloudera')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="cloudera-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>Impacto Gráfico:</strong> Antes de 2006, 80% das empresas compravam e gerenciavam seus próprios servidores. Hoje, a maioria migrou para modelos de aluguel por uso (pay-as-you-go).
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ITEM 7: O Renascimento da IA -->
+                <div class="timeline-item timeline-left">
+                    <div class="p-4 retro-card">
+                        <h3 class="text-2xl font-bold text-[#A0522D] mb-2">2012+: Deep Learning Boom</h3>
+                        <p class="text-sm font-semibold text-[#2F4F4F] mb-2">Mundo (Google, Meta, OpenAI)</p>
+                        <p class="text-gray-700">O poder de processamento de GPUs (placas de vídeo) e grandes volumes de dados (Big Data) finalmente permitiu que as Redes Neurais Profundas (Deep Learning) se tornassem práticas, levando à ascensão da IA moderna.</p>
+                        <button onclick="toggleHistoryDetails(this, 'ai_boom')" class="retro-button text-xs rounded-lg mt-3">Detalhes</button>
+                        <div id="ai_boom-details" class="details-content mt-3 hidden text-sm border-t pt-2 border-gray-200">
+                            <strong>Marco Chave:</strong> A vitória do algoritmo AlexNet no desafio ImageNet de 2012, provando a superioridade das CNNs (Redes Convolucionais) para reconhecimento de imagem.
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Script principal para lógica do app -->
+    <script>
+        // Inicializa ícones Lucide
+        lucide.createIcons();
+
+        // 1. Variáveis de Configuração e Globais
+        const TAB_CONTENTS = document.querySelectorAll('.tab-content');
+        const NAV_BUTTONS = document.querySelectorAll('.tab-button');
+        const NEWS_BTN = document.getElementById('fetch-news-btn');
+        const GEMINI_SUMMARY = document.getElementById('gemini-summary');
+        const NEWS_TIMESTAMP = document.getElementById('news-timestamp');
+        const NEWS_SOURCES = document.getElementById('sources-list');
+        const NEWS_CONTENT_BLOCK = document.getElementById('news-content');
+        const LOADING_SPINNER = document.getElementById('loading-spinner');
+        const AUTH_STATUS = document.getElementById('auth-status');
+        
+        // Novos elementos para gerenciamento de visibilidade na aba Curiosidades
+        const CURIOSITIES_SECTION_TITLE = document.getElementById('curiosities-section-title');
+        const CURIOSITIES_INTRO = document.getElementById('curiosities-intro');
+        const CURIOSITIES_MAIN_MENU = document.getElementById('curiosities-main-menu');
+        const CURIOSITY_OUTPUT_CONTAINER = document.getElementById('curiosity-output-container');
+        const CURIOSITY_CONTENT = document.getElementById('curiosity-content');
+        
+        let db;
+
+        // 2. CONTEÚDO ESTÁTICO APERFEIÇOADO (AGORA COM O TÓPICO 'CLOUD')
+        const STATIC_COURSE_CONTENT = {
+            'logic': {
+                title: "Fundamentos Essenciais de Lógica de Programação",
+                sections: [
+                    {
+                        heading: "1. Algoritmos: A Receita do Computador",
+                        content: "Um <strong>algoritmo</strong> é simplesmente uma lista de passos finitos e bem definidos para resolver um problema. É a 'receita' que o computador precisa seguir. Se a ordem estiver errada, o resultado também estará.\n\n" +
+                                 "<strong>Exemplo Prático (Fazer Café - Pseudo-código):</strong>\n" +
+                                 "```pseudo\n" +
+                                 "INICIO\n" +
+                                 "   PEGAR XICARA\n" +
+                                 "   LIGAR CAFETEIRA\n" +
+                                 "   SE (CAFE_PRONTO == VERDADEIRO) ENTAO\n" +
+                                 "      SERVIR CAFE NA XICARA\n" +
+                                 "   SENAO\n" +
+                                 "      ESPERAR(5 MINUTOS)\n" +
+                                 "   FIM_SE\n" +
+                                 "FIM\n" +
+                                 "```"
+                    },
+                    {
+                        heading: "2. Variáveis e Tipos de Dados",
+                        content: "Pense nas <strong>variáveis</strong> como caixas (ou potes de cozinha) que armazenam informações. Cada caixa tem um nome (para sabermos o que tem dentro) e um 'rótulo de tipo' que define o que ela pode guardar. O tipo de dado é crucial porque define as operações que podem ser feitas.\n\n" +
+                                 "<strong>Tipos Comuns:</strong> <strong>String</strong> (texto), <strong>Integer</strong> (números inteiros), <strong>Float</strong> (números decimais), <strong>Boolean</strong> (Verdadeiro/Falso).\n\n" +
+                                 "<strong>Exemplo em JavaScript:</strong>\n" +
+                                 "```javascript\n" +
+                                 "let nome = \"Arca Digital\"; // String\n" +
+                                 "let anoFundacao = 2024;    // Integer\n" +
+                                 "let ativo = true;          // Boolean\n" +
+                                 "let taxa = 0.5;            // Float\n" +
+                                 "```"
+                    },
+                    {
+                        heading: "3. Condicionais e Repetições (Loops)",
+                        content: "A Lógica de Programação usa dois pilares para tomar decisões e automatizar tarefas:\n\n" +
+                                 "<strong>a) Condicionais (If/Else):</strong> Permitem que o programa mude seu fluxo com base em uma condição.\n" +
+                                 "<strong>b) Loops (Repetições - For/While):</strong> Permitem que um bloco de código seja executado várias vezes, evitando repetição.\n\n" +
+                                 "<strong>Exemplo de Loop (JavaScript):</strong> Para contar de 1 a 5:\n" +
+                                 "```javascript\n" +
+                                 "for (let i = 1; i <= 5; i++) {\n" +
+                                 "    console.log(i);\n" +
+                                 "}\n" +
+                                 "// Isso repete a ação 5 vezes. Se fosse sem loop, \n" +
+                                 "// teríamos 5 linhas de console.log.\n" +
+                                 "```"
+                    }
+                ],
+                references: [
+                    { type: 'Livro', title: 'Estruturas de Dados e Algoritmos', source: 'Thomas H. Cormen (et al.)' },
+                    { type: 'Site Oficial', title: 'Mozilla Developer Network (MDN) - JavaScript Guide', source: 'https://developer.mozilla.org/pt-BR/docs/Web/JavaScript/Guide' }
+                ]
+            },
+            'web': {
+                title: "HTML, CSS e JavaScript: A Tríade do Desenvolvimento Web",
+                sections: [
+                    {
+                        heading: "1. HTML: A Estrutura (O Esqueleto do Site)",
+                        content: "O <strong>HTML (HyperText Markup Language)</strong> é a fundação de qualquer página da internet. Ele define **o quê** a página contém. Ele usa tags para marcar os elementos (títulos, parágrafos, links).\n\n" +
+                                 "<strong>Dica:</strong> Uma boa estrutura HTML é crucial para a <strong>Acessibilidade</strong> e para o <strong>SEO (Otimização para Mecanismos de Busca)</strong>.\n\n" +
+                                 "<strong>Exemplo Básico:</strong>\n" +
+                                 "```html\n" +
+                                 "<h1>Título Principal</h1>\n" +
+                                 "<p>Este é um parágrafo de texto.</p>\n" +
+                                 "<button id=\"meuBotao\">Clique Aqui</button>\n" +
+                                 "```"
+                    },
+                    {
+                        heading: "2. CSS: A Estilização (A Roupa e a Decoração)",
+                        content: "O <strong>CSS (Cascading Style Sheets)</strong> é responsável por todo o visual: cores, fontes, animações e responsividade. Ele funciona selecionando elementos HTML e aplicando regras de estilo.\n\n" +
+                                 "<strong>Conceito Chave:</strong> **Box Model**. Todo elemento HTML é tratado como uma caixa com **Conteúdo, Padding (espaçamento interno), Border (borda) e Margin (espaçamento externo)**. Entender isso é fundamental para o layout.\n\n" +
+                                 "<strong>Exemplo (Aplicando Estilo):</strong>\n" +
+                                 "```css\n" +
+                                 "/* Seleciona o botão e aplica estilos */\n" +
+                                 "#meuBotao {\n" +
+                                 "    background-color: darkred;\n" +
+                                 "    padding: 10px 20px;\n" +
+                                 "    border-radius: 5px;\n" +
+                                 "}\n" +
+                                 "```"
+                    },
+                    {
+                        heading: "3. JavaScript: A Interação (O Cérebro e os Movimentos)",
+                        content: "O <strong>JavaScript (JS)</strong> transforma páginas estáticas em aplicações dinâmicas. Ele manipula o **DOM (Document Object Model)**, a representação em árvore do HTML, permitindo alterar o conteúdo e o estilo em tempo real.\n\n" +
+                                 "<strong>Exemplo (Reagindo ao Clique):</strong>\n" +
+                                 "```javascript\n" +
+                                 "document.getElementById('meuBotao').addEventListener('click', function() {\n" +
+                                 "    // Altera o texto do parágrafo\n" +
+                                 "    document.querySelector('p').textContent = 'Você clicou no botão!';\n" +
+                                 "});\n" +
+                                 "```"
+                    }
+                ],
+                references: [
+                    { type: 'Livro', title: 'HTML and CSS: Design and Build Websites', source: 'Jon Duckett' },
+                    { type: 'Site Oficial', title: 'W3C (World Wide Web Consortium) - Standards', source: 'https://www.w3.org/standards/' },
+                    { type: 'Site Oficial', title: 'Can I Use...', source: 'https://caniuse.com/ (Para verificar compatibilidade de navegadores)' }
+                ]
+            },
+            'ai': {
+                title: "Explorando as Fronteiras da Inteligência Artificial",
+                sections: [
+                    {
+                        heading: "1. Machine Learning (ML): Aprendendo com Exemplos",
+                        content: "O <strong>Machine Learning (Aprendizado de Máquina)</strong> é a base onde algoritmos aprendem padrões de dados. É dividido em: **Supervisionado** (aprende com dados rotulados, ex: classificação de spam), **Não Supervisionado** (encontra estruturas ocultas, ex: agrupamento de clientes) e **Por Reforço** (aprende por tentativa e erro, ex: robôs em jogos). \n\n" +
+                                 "<strong>Conceito Fundamental:</strong> **Viés (Bias) e Variância (Variance)**. O desafio é encontrar um modelo que não seja simplista demais (alto viés) nem memorizador demais (alta variância, ou *overfitting*)."
+                    },
+                    {
+                        heading: "2. Deep Learning (DL) e Redes Neurais",
+                        content: "O <strong>Deep Learning (Aprendizado Profundo)</strong> usa <strong>Redes Neurais Convolucionais (CNNs)</strong> para imagens e **Redes Neurais Recorrentes (RNNs)** para sequências (como fala e texto), com múltiplas camadas de processamento. Essa arquitetura profunda permite a extração automática de características complexas.\n\n" +
+                                 "<strong>Aplicações:</strong> Reconhecimento facial, tradução automática (como o Google Translate), e sistemas de recomendação avançados."
+                    },
+                    {
+                        heading: "3. LLMs (Large Language Models) e o Gemini",
+                        content: "Os <strong>LLMs</strong> (Grandes Modelos de Linguagem) como o <strong>Gemini</strong>, são construídos usando a arquitetura **Transformer**. Essa arquitetura introduziu o mecanismo de <strong>Atenção (Attention)</strong>, que permite ao modelo pesar a importância de diferentes palavras no contexto da frase, revolucionando a compreensão e geração de texto.\n\n" +
+                                 "<strong>O Mecanismo de Atenção:</strong> É o que permite ao LLM entender o sentido de uma palavra (\"banco\") em diferentes frases (\"fui ao banco sacar dinheiro\" vs. \"sentei no banco do jardim\")."
+                    }
+                ],
+                references: [
+                    { type: 'Livro', title: 'Deep Learning', source: 'Ian Goodfellow, Yoshua Bengio e Aaron Courville' },
+                    { type: 'Artigo Científico', title: 'Attention Is All You Need (O Transformer)', source: 'V. Ashish et al. (2017)' },
+                    { type: 'Site Oficial', title: 'Google AI Blog & Research', source: 'https://ai.google/research/' }
+                ]
+            },
+            'robotics': {
+                title: "Robótica: A União de Mente e Movimento",
+                sections: [
+                    {
+                        heading: "1. O Circuito Essencial de um Robô",
+                        content: "Todo robô (ou sistema automatizado) possui três componentes essenciais: <strong>Sensores</strong> (para perceber o mundo, ex: câmera, toque, distância), <strong>Controlador</strong> (o cérebro que processa a informação e toma decisões) e <strong>Atuadores</strong> (para agir no mundo, ex: motores, garras).\n\n" +
+                                 "O <strong>Microcontrolador (como Arduino ou ESP32)</strong> é o coração do controlador. Ele executa o código que conecta o sensor (entrada) ao atuador (saída)."
+                    },
+                    {
+                        heading: "2. A Programação de Microcontroladores (Ex: Arduino)",
+                        content: "A programação em robótica frequentemente envolve a leitura contínua de sensores e a tomada de decisões imediatas. O código é executado em um **loop infinito** que roda milhões de vezes por segundo.\n\n" +
+                                 "<strong>Exemplo (Ligar um LED com Sensor - Pseudo-código de Arduino):</strong>\n" +
+                                 "```cpp\n" +
+                                 "void setup() {\n" +
+                                 "  // Configuração inicial\n" +
+                                 "  pinMode(LED_PIN, OUTPUT);\n" +
+                                 "  pinMode(SENSOR_PIN, INPUT);\n" +
+                                 "}\n" +
+                                 "\n" +
+                                 "void loop() {\n" +
+                                 "  int valorSensor = digitalRead(SENSOR_PIN);\n" +
+                                 "  // Condicional: Se o sensor detectar algo, liga o LED\n" +
+                                 "  if (valorSensor == HIGH) {\n" +
+                                 "    digitalWrite(LED_PIN, HIGH); // Liga\n" +
+                                 "  } else {\n" +
+                                 "    digitalWrite(LED_PIN, LOW); // Desliga\n" +
+                                 "  }\n" +
+                                 "}\n" +
+                                 "```"
+                    },
+                    {
+                        heading: "3. Robótica Industrial vs. Robótica de Serviço",
+                        content: "Os campos se dividem amplamente:\n" +
+                                 "<strong>a) Robótica Industrial:</strong> Focada em tarefas repetitivas e de alta precisão em ambientes controlados (ex: braços robóticos em linhas de montagem de carros). A ênfase é na <strong>velocidade e precisão</strong>.\n" +
+                                 "<strong>b) Robótica de Serviço:</strong> Focada em interagir com humanos e ambientes dinâmicos (ex: aspiradores de pó robóticos, robôs cirúrgicos, drones de entrega). A ênfase é na <strong>segurança e adaptabilidade</strong> (usando IA para navegação e visão)."
+                    }
+                ],
+                references: [
+                    { type: 'Livro', title: 'Introduction to Robotics: Mechanics and Control', source: 'John J. Craig' },
+                    { type: 'Site Oficial', title: 'Arduino Documentation (Getting Started)', source: 'https://www.arduino.cc/reference/en/' },
+                    { type: 'Organização', title: 'IEEE Robotics and Automation Society', source: 'https://www.ieee-ras.org/' }
+                ]
+            },
+            'cloud': {
+                title: "Cloud Computing: A Infraestrutura da Internet Moderna",
+                sections: [
+                    {
+                        heading: "1. O Conceito Fundamental da Nuvem",
+                        content: "<strong>Cloud Computing (Computação em Nuvem)</strong> é a entrega sob demanda de recursos de computação (como poder de processamento, armazenamento de dados, bancos de dados e aplicativos) via internet com um modelo de pagamento por uso (pay-as-you-go). Em termos simples: você aluga a infraestrutura de um provedor (ex: AWS, Google Cloud, Azure) em vez de possuir a sua própria.\n\n" +
+                                 "<strong>Vantagens:</strong> Economia de custos, escalabilidade imediata (aumentar ou diminuir recursos), e maior resiliência contra falhas de hardware local."
+                    },
+                    {
+                        heading: "2. Os Três Pilares (IaaS, PaaS, SaaS)",
+                        content: "O modelo de serviço em nuvem é dividido em três camadas principais, que definem o nível de gerenciamento que o usuário tem:\n" +
+                                 "<strong>a) IaaS (Infrastructure as a Service):</strong> Você aluga a infraestrutura básica (servidores virtuais, rede, armazenamento). É o mais flexível (ex: Amazon EC2).\n" +
+                                 "<strong>b) PaaS (Platform as a Service):</strong> Você aluga uma plataforma de software completa para desenvolver e rodar apps, sem se preocupar com o sistema operacional ou hardware subjacente (ex: Google App Engine, Heroku).\n" +
+                                 "<strong>c) SaaS (Software as a Service):</strong> Você usa o software pronto pela internet, geralmente via navegador. É o menos flexível, mas o mais fácil de usar (ex: Gmail, Google Docs, Slack)."
+                    },
+                    {
+                        heading: "3. Tipos de Implementação de Nuvem",
+                        content: "Além dos pilares, há três modelos de implantação de nuvem:\n" +
+                                 "<strong>a) Nuvem Pública:</strong> Serviços oferecidos por provedores a todos (ex: Google Cloud).\n" +
+                                 "<strong>b) Nuvem Privada:</strong> Infraestrutura exclusiva para uma única organização.\n" +
+                                 "<strong>c) Nuvem Híbrida:</strong> Uma combinação das duas, onde dados e aplicativos se movem entre as nuvens pública e privada (o modelo mais comum em grandes empresas)."
+                    }
+                ],
+                references: [
+                    { type: 'Site Oficial', title: 'Amazon Web Services (AWS) Overview', source: 'https://aws.amazon.com/pt/what-is-cloud-computing/' },
+                    { type: 'Certificação', title: 'Google Cloud Certified Associate Cloud Engineer documentation', source: 'https://cloud.google.com/certification/cloud-engineer' },
+                    { type: 'Livro', title: 'Cloud Computing: Concepts, Technology & Architecture', source: 'Thomas Erl' }
+                ]
+            }
+        };
+
+        // 3. Funções de Utilidade de UI
+
+        /**
+         * Exibe uma notificação temporária no canto da tela.
+         * @param {string} message - Mensagem a ser exibida.
+         * @param {string} type - Tipo de notificação ('success', 'error', 'info').
+         */
+        function showNotification(message, type = 'info') {
+            const NOTIFICATION_BOX = document.getElementById('notification-box');
+            let bgColor = 'bg-blue-500';
+            if (type === 'error') bgColor = 'bg-red-500';
+            if (type === 'success') bgColor = 'bg-green-500';
+            
+            NOTIFICATION_BOX.className = `fixed bottom-4 right-4 z-[9999] p-4 text-sm font-semibold rounded-lg shadow-xl text-white ${bgColor} block transition-all duration-300`;
+            NOTIFICATION_BOX.textContent = message;
+            
+            setTimeout(() => {
+                NOTIFICATION_BOX.classList.add('hidden');
+            }, 5000);
+        }
+
+        /**
+         * Alterna a visualização entre as abas principais.
+         */
+        function showTab(targetId) {
+            TAB_CONTENTS.forEach(tab => { tab.style.display = 'none'; });
+            const targetTab = document.getElementById(`tab-${targetId}`);
+            if (targetTab) {
+                targetTab.style.display = 'block';
+                checkScrollEffects(); 
+                
+                // Garante que o menu principal de Curiosidades esteja visível ao mudar para a aba.
+                if (targetId === 'curiosities') {
+                    showCuriosityTab('main', false); 
+                }
+            }
+            NAV_BUTTONS.forEach(button => {
+                const buttonTarget = button.getAttribute('onclick').match(/'([^']+)'/)?.[1];
+                if (buttonTarget === targetId) {
+                    button.classList.replace('tab-inactive', 'tab-active');
+                } else {
+                    button.classList.replace('tab-active', 'tab-inactive');
+                }
+            });
+        }
+        
+        /**
+         * Alterna a visualização entre o menu principal de Curiosidades e a área de output dinâmico.
+         * ESCONDE TÍTULO/INTRODUÇÃO NO MODO 'OUTPUT'
+         * @param {string} targetId - 'main' para o menu principal, ou 'output' para a área de conteúdo gerado.
+         * @param {boolean} shouldScroll - Se deve rolar para o topo após a mudança (default: true).
+         */
+        function showCuriosityTab(targetId, shouldScroll = true) {
+            if (targetId === 'main') {
+                // Modo Menu Principal
+                CURIOSITIES_SECTION_TITLE.style.display = 'block';
+                CURIOSITIES_INTRO.style.display = 'block';
+                CURIOSITIES_MAIN_MENU.style.display = 'grid';
+                CURIOSITY_OUTPUT_CONTAINER.style.display = 'none';
+            } else { // 'output' (Visualizando Conteúdo)
+                // Modo Conteúdo do Curso (Esconde título da seção e introdução)
+                CURIOSITIES_SECTION_TITLE.style.display = 'none';
+                CURIOSITIES_INTRO.style.display = 'none';
+                CURIOSITIES_MAIN_MENU.style.display = 'none';
+                CURIOSITY_OUTPUT_CONTAINER.style.display = 'block';
+            }
+            
+            if (shouldScroll) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            checkScrollEffects();
+        }
+        
+        /**
+         * Converte o objeto de conteúdo estático em HTML formatado para o mini-curso.
+         * @param {object} data - O objeto de dados estáticos (title, sections, references).
+         */
+        function renderStaticContent(data) {
+            // O título principal do curso será a primeira coisa dentro do container
+            let html = `<h3 class="text-4xl header-title text-[#2F4F4F] mb-6 border-b-4 border-[#A0522D] pb-2">
+                            <i data-lucide="brain" class="w-8 h-8 inline-block mr-2"></i> ${data.title}
+                        </h3>`;
+            
+            // Renderiza as Seções de Conteúdo
+            if (data.sections && Array.isArray(data.sections)) {
+                data.sections.forEach(section => {
+                    html += `<h4 class="text-2xl font-bold text-[#2F4F4F] mt-8 mb-4 border-b border-gray-300 pb-1">${section.heading}</h4>`;
+                    
+                    // Divide o conteúdo por quebra de linha
+                    const lines = section.content.split('\n');
+                    let contentHtml = '';
+                    let inCodeBlock = false;
+                    let currentCode = '';
+                    
+                    lines.forEach(line => {
+                        const trimmedLine = line.trim();
+
+                        if (trimmedLine.startsWith('```')) {
+                            if (!inCodeBlock) {
+                                // Início do bloco de código. Captura o idioma (ex: javascript, cpp, pseudo)
+                                inCodeBlock = true;
+                                const language = trimmedLine.substring(3).trim();
+                                contentHtml += `<pre data-lang="${language}">`; 
+                                currentCode = '';
+                            } else {
+                                // Fim do bloco de código
+                                inCodeBlock = false;
+                                // Usa innerText/textContent para escapar o código para exibição
+                                // No entanto, aqui estamos construindo HTML, então o escape precisa ser manual
+                                const escapedCode = currentCode.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                                contentHtml += `<code>${escapedCode.trim()}</code></pre>`;
+                                currentCode = '';
+                            }
+                        } else if (inCodeBlock) {
+                            // Dentro do bloco de código, armazena a linha (com quebras de linha preservadas para código)
+                            currentCode += line + '\n';
+                        } else if (trimmedLine) {
+                            // Linha de parágrafo normal (não vazia)
+                            contentHtml += `<p class="text-gray-700 mb-4">${trimmedLine}</p>`;
+                        }
+                        // Ignora linhas vazias fora de blocos de código
+                    });
+                    
+                    html += contentHtml;
+                });
+            } else {
+                html += '<p class="text-red-500">Erro: Conteúdo estático ausente ou em formato incorreto.</p>';
+            }
+            
+            // Renderiza as Referências
+            if (data.references && data.references.length > 0) {
+                 html += `<h4 class="text-2xl font-bold text-[#2F4F4F] mt-10 mb-4 border-b border-gray-300 pb-1 flex items-center">
+                              <i data-lucide="book-open" class="w-5 h-5 mr-2"></i> Para Aprofundar e Citar
+                          </h4>
+                          <p class="text-gray-700 mb-4">Referências e indicações para continuar seus estudos:</p>
+                          <ul class="space-y-2 list-none text-gray-700">`;
+                
+                data.references.forEach(ref => {
+                    let sourceDisplay = ref.source;
+                    // Se for um link (contém http), transforma em link clicável
+                    if (ref.source.startsWith('http')) {
+                        sourceDisplay = `<a href="${ref.source}" target="_blank" class="text-blue-600 hover:text-[#A0522D] underline transition-colors duration-200">${ref.source}</a>`;
+                    }
+
+                    html += `<li class="border-l-4 border-[#FFD700] pl-3 py-1">
+                                <strong>[${ref.type}]</strong> ${ref.title}: ${sourceDisplay}
+                            </li>`;
+                });
+
+                html += `</ul>`;
+            }
+
+            return html;
+        }
+
+
+        // 4. Efeitos de Rolagem (Scroll Effects)
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                }
+            });
+        }, { threshold: 0.1 });
+
+        function checkScrollEffects() {
+            document.querySelectorAll('.scroll-effect').forEach(element => {
+                observer.observe(element);
+            });
+        }
+        
+        // 5. Lógica de Exibição de Conteúdo Estático (Curiosidades)
+
+        /**
+         * Exibe o conteúdo estático do mini-curso para o tópico selecionado.
+         * @param {string} topic - Chave do tópico a ser exibido ('logic', 'web', 'ai', 'robotics', 'cloud').
+         */
+        function displayCuriosityContent(topic) {
+            const content = STATIC_COURSE_CONTENT[topic];
+            if (!content) {
+                showNotification("Tópico de curiosidade inválido.", 'error');
+                return;
+            }
+
+            showCuriosityTab('output', true);
+            CURIOSITY_CONTENT.innerHTML = renderStaticContent(content);
+            lucide.createIcons(); // CRUCIAL: Re-renderiza ícones após injetar novo HTML
+        }
+
+        // 6. Lógica da Linha do Tempo
+
+        /**
+         * Alterna a visibilidade do conteúdo detalhado de um item da linha do tempo.
+         * @param {HTMLElement} button - O botão clicado.
+         * @param {string} id - O ID do div de detalhes.
+         */
+        function toggleHistoryDetails(button, id) {
+            const detailsDiv = document.getElementById(id + '-details');
+            if (detailsDiv.classList.contains('hidden')) {
+                detailsDiv.classList.remove('hidden');
+                button.innerHTML = '<i data-lucide="chevrons-up" class="w-4 h-4 inline-block mr-1"></i> Esconder';
+            } else {
+                detailsDiv.classList.add('hidden');
+                button.innerHTML = '<i data-lucide="chevrons-down" class="w-4 h-4 inline-block mr-1"></i> Detalhes';
+            }
+            lucide.createIcons();
+        }
+        window.toggleHistoryDetails = toggleHistoryDetails; // Torna acessível no escopo global
+
+
+        // 7. Lógica de Inicialização e Firestore (Corrigida)
+
+        async function initFirebase() {
+            try {
+                // CORREÇÃO CRÍTICA: Usar JSON.parse() para converter a string de config em objeto
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.warn("Firebase Config não encontrado. O aplicativo funcionará sem a funcionalidade de Notícias Tech.");
+                } else {
+                    const app = firebase.initializeApp(firebaseConfig);
+                    db = firebase.getFirestore(app);
+                    
+                    // Configuração de Log para debug
+                    firebase.setLogLevel('Debug');
+                    
+                    // Força o login anônimo ou com token
+                    const auth = firebase.getAuth(app);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                         // Se o token estiver disponível, usa-o
+                        await firebase.signInWithCustomToken(auth, __initial_auth_token); 
+                    } else {
+                        // Caso contrário, faz login anônimo
+                        await firebase.signInAnonymously(auth);
+                    }
+                    
+                    // Inicia a observação do conteúdo das notícias pré-geradas
+                    subscribeToNewsContent(); 
+                }
+
+            } catch (error) {
+                console.error("Erro ao inicializar Firebase:", error);
+                showNotification(`Erro de inicialização do Firebase: ${error.message}`, 'error');
+            }
+        }
+        
+        /**
+         * Retorna a referência do documento público que contém as notícias.
+         */
+        function getNewsDocRef() {
+            if (!db) return null;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            // Caminho público: /artifacts/{appId}/public/data/pre_generated_news/latest
+            return firebase.doc(db, `artifacts/${appId}/public/data/pre_generated_news`, 'latest');
+        }
+
+        /**
+         * Observa em tempo real o conteúdo das notícias pré-geradas.
+         */
+        function subscribeToNewsContent() {
+            const docRef = getNewsDocRef();
+            if (!docRef) {
+                console.warn("DocRef para Notícias não disponível.");
+                // Garantir que os elementos de Notícias não fiquem presos no loading
+                NEWS_CONTENT_BLOCK.classList.remove('hidden');
+                LOADING_SPINNER.classList.add('hidden');
+                GEMINI_SUMMARY.innerHTML = '<p>Funcionalidade de Notícias desativada: Configuração de Firebase ou App ID ausente.</p>';
+                return;
+            }
+
+            // 1. Mostrar carregamento
+            NEWS_CONTENT_BLOCK.classList.add('hidden');
+            LOADING_SPINNER.classList.remove('hidden');
+
+            firebase.onSnapshot(docRef, (docSnap) => {
+                NEWS_CONTENT_BLOCK.classList.remove('hidden');
+                LOADING_SPINNER.classList.add('hidden');
+
+                if (docSnap.exists() && docSnap.data().htmlContent) {
+                    const data = docSnap.data();
+                    
+                    // 2. Atualizar o conteúdo do resumo
+                    GEMINI_SUMMARY.innerHTML = data.htmlContent || 'Conteúdo de notícias indisponível.';
+
+                    // 3. Atualizar o timestamp
+                    const timestamp = data.lastUpdated ? new Date(data.lastUpdated) : new Date();
+                    const formattedDate = timestamp.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+                    const formattedTime = timestamp.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                    NEWS_TIMESTAMP.textContent = `${formattedDate}, ${formattedTime}`;
+                    
+                    // 4. Extrair e exibir as fontes (citações)
+                    NEWS_SOURCES.innerHTML = ''; // Limpa as fontes anteriores
+                    const sources = data.sources || [];
+
+                    if (sources.length > 0) {
+                        sources.forEach(source => {
+                            const li = document.createElement('li');
+                            li.innerHTML = `<a href="${source.uri}" target="_blank" class="text-blue-600 hover:text-[#A0522D] underline transition-colors duration-200">${source.title || source.uri}</a>`;
+                            NEWS_SOURCES.appendChild(li);
+                        });
+                    } else {
+                        NEWS_SOURCES.innerHTML = '<li>Nenhuma fonte específica citada na última atualização.</li>';
+                    }
+
+                    showNotification('Notícias atualizadas com sucesso!', 'success');
+
+                } else {
+                    GEMINI_SUMMARY.innerHTML = '<p>Ainda não há conteúdo de notícias atualizado no servidor. Por favor, tente novamente mais tarde.</p>';
+                    NEWS_TIMESTAMP.textContent = '--/--/---- --:--';
+                    NEWS_SOURCES.innerHTML = '<li>Nenhuma fonte disponível.</li>';
+                    // Não mostra notificação de erro, apenas info se o doc estiver vazio
+                }
+            }, (error) => {
+                console.error("Erro ao carregar notícias do Firestore:", error);
+                NEWS_CONTENT_BLOCK.classList.remove('hidden');
+                LOADING_SPINNER.classList.add('hidden');
+                GEMINI_SUMMARY.innerHTML = '<p class="text-red-600">Erro ao conectar com o banco de dados. Verifique sua conexão.</p>';
+                showNotification(`Erro ao carregar notícias: ${error.message}`, 'error');
+            });
+        }
+        
+        /**
+         * Função para forçar a leitura do Firestore (usada no botão 'Buscar Última Atualização').
+         */
+        function fetchPreGeneratedNews() {
+             showNotification("Buscando o conteúdo mais recente do servidor...", 'info');
+             subscribeToNewsContent(); 
+        }
+
+        // Adiciona listener ao botão de notícias
+        NEWS_BTN.addEventListener('click', fetchPreGeneratedNews);
+
+        // 8. Inicialização
+        window.onload = function() {
+            initFirebase();
+            // Inicia na aba 'home'
+            showTab('home'); 
+            checkScrollEffects();
+        };
+
+        window.addEventListener('scroll', checkScrollEffects);
+        window.addEventListener('resize', checkScrollEffects);
+    </script>
+</body>
+</html>
+

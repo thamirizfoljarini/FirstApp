@@ -1,0 +1,22 @@
+{
+  "name": "Arca Digital",
+  "short_name": "ArcaDigital",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF7F0",
+  "theme_color": "#A0522D",
+  "orientation": "portrait",
+  "description": "Portal retrô de tecnologia, curiosidades e notícias atualizadas diariamente.",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
